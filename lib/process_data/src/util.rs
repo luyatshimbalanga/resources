@@ -26,7 +26,7 @@ pub fn unix_as_secs_f64() -> f64 {
 }
 
 #[must_use]
-pub fn monotonic_as_millis() -> u64 {
+pub fn monotonic_as_nanos() -> u64 {
     let mut timespec = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
@@ -38,7 +38,18 @@ pub fn monotonic_as_millis() -> u64 {
         return 0;
     }
 
-    timespec.tv_sec as u64 * 1000 + timespec.tv_nsec as u64 / 1_000_000
+    let Ok(secs) = u64::try_from(timespec.tv_sec) else {
+        return 0;
+    };
+    let Ok(nanos) = u64::try_from(timespec.tv_nsec) else {
+        return 0;
+    };
+    secs.saturating_mul(1_000_000_000).saturating_add(nanos)
+}
+
+#[must_use]
+pub fn monotonic_as_millis() -> u64 {
+    monotonic_as_nanos() / 1_000_000
 }
 
 pub fn read_parsed<T: FromStr>(path: impl AsRef<Path>) -> Result<T>

@@ -12,7 +12,7 @@ impl NpuUsageStats {
     pub fn usage_fraction(&self, old: &Self, time_delta_ms: u64) -> Option<f32> {
         match (self, old) {
             (Self::AmdxdnaStats { usage_ns: a, .. }, Self::AmdxdnaStats { usage_ns: b, .. }) => {
-                ns_delta_to_usage_fraction(*a, *b, time_delta_ms)
+                ns_delta_to_usage_fraction(*a, *b, time_delta_ms.saturating_mul(1_000_000), 1)
             }
         }
     }

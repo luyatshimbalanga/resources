@@ -1033,7 +1033,7 @@ impl ResProcesses {
         store.iter::<ProcessEntry>().flatten().for_each(|object| {
             let item_pid = object.pid();
             if let Some(process) = apps_context.get_process(item_pid) {
-                object.update(process);
+                object.update(process, apps_context);
                 if let Some((dialog_pid, dialog)) = &*info_dialog_opt
                     && *dialog_pid == item_pid
                 {
@@ -1073,7 +1073,7 @@ impl ResProcesses {
                 !already_existing_pids.contains(&process.data.pid)
                     && !pids_to_remove.contains(&process.data.pid)
             })
-            .map(ProcessEntry::new)
+            .map(|process| ProcessEntry::new(process, apps_context))
             .collect();
         store.extend_from_slice(&items);
 

@@ -6,7 +6,7 @@ use log::trace;
 use process_data::Containerization;
 
 use crate::{
-    devices::process::Process,
+    devices::{app::AppsContext, process::Process},
     utils::{TICK_RATE, i18n::i18n},
 };
 
@@ -179,7 +179,7 @@ glib::wrapper! {
 }
 
 impl ProcessEntry {
-    pub fn new(process: &Process) -> Self {
+    pub fn new(process: &Process, apps_context: &AppsContext) -> Self {
         trace!("Creating ProcessEntry GObject ({})…", process.data.pid);
 
         let containerization = match process.data.containerization {
@@ -201,11 +201,11 @@ impl ProcessEntry {
             .property("containerization", containerization)
             .property("running_since", process.running_since().ok())
             .build();
-        this.update(process);
+        this.update(process, apps_context);
         this
     }
 
-    pub fn update(&self, process: &Process) {
+    pub fn update(&self, process: &Process, apps_context: &AppsContext) {
         trace!("Refreshing ProcessEntry ({})…", process.data.pid);
 
         self.set_icon(&process.icon);
@@ -230,10 +230,11 @@ impl ProcessEntry {
                 .write_bytes
                 .map_or(-1, |write_total| write_total as i64),
         );
-        self.set_gpu_usage(process.gpu_usage());
-        self.set_enc_usage(process.enc_usage());
-        self.set_dec_usage(process.dec_usage());
-        self.set_gpu_mem_usage(process.gpu_mem_usage());
+        let gpu_summary = process.gpu_usage_summary(apps_context);
+        self.set_gpu_usage(gpu_summary.fractions.gfx);
+        self.set_enc_usage(gpu_summary.fractions.enc);
+        self.set_dec_usage(gpu_summary.fractions.dec);
+        self.set_gpu_mem_usage(gpu_summary.mem_bytes);
         self.set_user_cpu_time((process.data.user_cpu_time as f64) / (*TICK_RATE as f64));
         self.set_system_cpu_time((process.data.system_cpu_time as f64) / (*TICK_RATE as f64));
         self.set_total_cpu_time(self.user_cpu_time() + self.system_cpu_time());

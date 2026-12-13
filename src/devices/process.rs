@@ -3,7 +3,7 @@ use config::LIBEXECDIR;
 use log::{debug, error, info, trace};
 use process_data::{
     Niceness, ProcessData,
-    gpu_usage::{GpuIdentifier, GpuUsageStats},
+    gpu_usage::{GpuFractions, GpuUsageAccumulator, GpuUsageSummary},
     npu_usage::NpuUsageStats,
     pci_slot::PciSlot,
 };
@@ -24,6 +24,7 @@ use gtk::{
 
 use crate::{
     config,
+    devices::app::AppsContext,
     utils::{
         FLATPAK_APP_PATH, FLATPAK_RUNTIME_PATH, FLATPAK_SPAWN, FiniteOr, IS_FLATPAK,
         LD_LINUX_RELATIVE, MULTIARCH_DIR, NUM_CPUS, TICK_RATE, boot_time,
@@ -106,7 +107,6 @@ pub struct Process {
     pub timestamp_last: u64,
     pub read_bytes_last: Option<u64>,
     pub write_bytes_last: Option<u64>,
-    pub gpu_usage_stats_last: BTreeMap<GpuIdentifier, GpuUsageStats>,
     pub npu_usage_stats_last: BTreeMap<PciSlot, NpuUsageStats>,
     pub display_name: String,
 }
@@ -209,7 +209,6 @@ impl Process {
             timestamp_last: 0,
             read_bytes_last,
             write_bytes_last,
-            gpu_usage_stats_last: Default::default(),
             npu_usage_stats_last: Default::default(),
             display_name,
         }
@@ -458,57 +457,35 @@ impl Process {
     }
 
     #[must_use]
-    pub fn gpu_usage(&self) -> f32 {
-        let mut returned_gpu_usage = 0.0;
-        for (gpu, usage) in &self.data.gpu_usage_stats {
-            if let Some(old_usage) = self.gpu_usage_stats_last.get(gpu) {
-                let time_delta = self.data.timestamp.saturating_sub(self.timestamp_last);
-                returned_gpu_usage += usage
-                    .gfx_fraction(old_usage, time_delta)
-                    .unwrap_or_default();
-            }
-        }
-
-        returned_gpu_usage.clamp(0.0, 1.0)
+    pub fn gpu_usage_summary(&self, apps: &AppsContext) -> GpuUsageSummary {
+        let mut usage = GpuUsageAccumulator::default();
+        apps.accumulate_process_gpu_usage(self, &mut usage);
+        usage.summary()
     }
 
     #[must_use]
-    pub fn enc_usage(&self) -> f32 {
-        let mut returned_gpu_usage = 0.0;
-        for (gpu, usage) in &self.data.gpu_usage_stats {
-            if let Some(old_usage) = self.gpu_usage_stats_last.get(gpu) {
-                let time_delta = self.data.timestamp.saturating_sub(self.timestamp_last);
-                returned_gpu_usage += usage
-                    .enc_fraction(old_usage, time_delta)
-                    .unwrap_or_default();
-            }
-        }
-
-        returned_gpu_usage.clamp(0.0, 1.0)
+    pub fn gpu_fractions(&self, apps: &AppsContext) -> GpuFractions {
+        self.gpu_usage_summary(apps).fractions
     }
 
     #[must_use]
-    pub fn dec_usage(&self) -> f32 {
-        let mut returned_gpu_usage = 0.0;
-        for (gpu, usage) in &self.data.gpu_usage_stats {
-            if let Some(old_usage) = self.gpu_usage_stats_last.get(gpu) {
-                let time_delta = self.data.timestamp.saturating_sub(self.timestamp_last);
-                returned_gpu_usage += usage
-                    .dec_fraction(old_usage, time_delta)
-                    .unwrap_or_default();
-            }
-        }
-
-        returned_gpu_usage.clamp(0.0, 1.0)
+    pub fn gpu_usage(&self, apps: &AppsContext) -> f32 {
+        self.gpu_fractions(apps).gfx
     }
 
     #[must_use]
-    pub fn gpu_mem_usage(&self) -> u64 {
-        self.data
-            .gpu_usage_stats
-            .values()
-            .map(|stats| stats.mem().unwrap_or_default())
-            .sum()
+    pub fn enc_usage(&self, apps: &AppsContext) -> f32 {
+        self.gpu_fractions(apps).enc
+    }
+
+    #[must_use]
+    pub fn dec_usage(&self, apps: &AppsContext) -> f32 {
+        self.gpu_fractions(apps).dec
+    }
+
+    #[must_use]
+    pub fn gpu_mem_usage(&self, apps: &AppsContext) -> u64 {
+        self.gpu_usage_summary(apps).mem_bytes
     }
 
     #[must_use]

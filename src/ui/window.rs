@@ -692,8 +692,10 @@ impl MainWindow {
                     gpu_data.gpu_identifier
                 );
 
+                let processes_gpu_fractions = apps_context.gpu_fractions(gpu_data.gpu_identifier);
+
                 let drm_gpu_fraction = gpu_data.usage_fraction.unwrap_or(0.0);
-                let processes_gpu_fraction = apps_context.gpu_fraction(gpu_data.gpu_identifier);
+                let processes_gpu_fraction = processes_gpu_fractions.gfx;
                 let highest_gpu_fraction =
                     f64::max(drm_gpu_fraction, processes_gpu_fraction.into());
                 trace!(
@@ -702,8 +704,7 @@ impl MainWindow {
                 gpu_data.usage_fraction = Some(highest_gpu_fraction);
 
                 let drm_encode_fraction = gpu_data.encode_fraction.unwrap_or(0.0);
-                let processes_encode_fraction =
-                    apps_context.encoder_fraction(gpu_data.gpu_identifier);
+                let processes_encode_fraction = processes_gpu_fractions.enc;
                 let highest_encode_fraction =
                     f64::max(drm_encode_fraction, processes_encode_fraction.into());
                 trace!(
@@ -712,8 +713,7 @@ impl MainWindow {
                 gpu_data.encode_fraction = Some(highest_encode_fraction);
 
                 let drm_decode_fraction = gpu_data.decode_fraction.unwrap_or(0.0);
-                let processes_decode_fraction =
-                    apps_context.decoder_fraction(gpu_data.gpu_identifier);
+                let processes_decode_fraction = processes_gpu_fractions.dec;
                 let highest_decode_fraction =
                     f64::max(drm_decode_fraction, processes_decode_fraction.into());
                 trace!(

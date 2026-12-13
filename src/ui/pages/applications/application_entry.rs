@@ -192,10 +192,11 @@ impl ApplicationEntry {
         self.set_read_total(app.read_total(apps_context));
         self.set_write_speed(app.write_speed(apps_context));
         self.set_write_total(app.write_total(apps_context));
-        self.set_gpu_usage(app.gpu_usage(apps_context));
-        self.set_enc_usage(app.enc_usage(apps_context));
-        self.set_dec_usage(app.dec_usage(apps_context));
-        self.set_gpu_mem_usage(app.gpu_mem_usage(apps_context));
+        let gpu_summary = app.gpu_usage_summary(apps_context);
+        self.set_gpu_usage(gpu_summary.fractions.gfx);
+        self.set_enc_usage(gpu_summary.fractions.enc);
+        self.set_dec_usage(gpu_summary.fractions.dec);
+        self.set_gpu_mem_usage(gpu_summary.mem_bytes);
         self.set_running_processes(app.running_processes() as u32);
     }
 }
