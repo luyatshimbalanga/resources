@@ -4,7 +4,7 @@ use std::str::FromStr;
 use log::trace;
 
 use crate::gpu_usage::{EngineCycles, EngineNs, GpuClientId, GpuDriverStats, GpuIdentifier};
-use crate::npu_usage::NpuUsageStats;
+use crate::npu_usage::{AMDXDNA_BUSY_FIELDS, AMDXDNA_MEMORY_FIELDS, NpuUsageStats};
 use crate::pci_slot::PciSlot;
 
 use super::DrmUsageStats;
@@ -135,6 +135,8 @@ struct ParsedDrmFdinfo<'a> {
     mem_xe_vram: MemAccumulator,
     mem_xe_gtt: MemAccumulator,
     mem_memory: MemAccumulator,
+    // amdxdna's internal and external allocations, absent in drivers before 2026-03
+    mem_amdxdna_alloc: Option<u64>,
 }
 
 impl ParsedDrmFdinfo<'_> {
@@ -174,14 +176,29 @@ fn parse_drm_fdinfo(content: &str) -> ParsedDrmFdinfo<'_> {
     let mut parsed = ParsedDrmFdinfo::default();
 
     for line in content.lines() {
-        let Some(rest) = line.trim_start().strip_prefix("drm-") else {
+        let Some((raw_key, raw_value)) = line.trim_start().split_once(':') else {
             continue;
         };
-        let Some((raw_drm_key, raw_value)) = rest.split_once(':') else {
-            continue;
-        };
-        let drm_key = raw_drm_key.trim_end();
+        let key = raw_key.trim_end();
         let value = raw_value.trim();
+
+        if AMDXDNA_BUSY_FIELDS.contains(&key) {
+            if let Some(ns) = parse_drm_ns(value) {
+                parsed.engine_npu_amdxdna_ns = ns;
+            }
+            continue;
+        }
+        if AMDXDNA_MEMORY_FIELDS.contains(&key) {
+            if let Some(bytes) = parse_drm_mem_bytes(value) {
+                let alloc = parsed.mem_amdxdna_alloc.get_or_insert(0);
+                *alloc = alloc.saturating_add(bytes);
+            }
+            continue;
+        }
+
+        let Some(drm_key) = key.strip_prefix("drm-") else {
+            continue;
+        };
 
         match drm_key {
             "driver" => parsed.driver = Some(value),
@@ -216,7 +233,6 @@ fn parse_drm_fdinfo(content: &str) -> ParsedDrmFdinfo<'_> {
                         "enc" => parsed.engine_enc_ns = ns,
                         "dec" => parsed.engine_dec_ns = ns,
                         "video" => parsed.engine_video_ns = ns,
-                        "npu-amdxdna" => parsed.engine_npu_amdxdna_ns = ns,
                         _ => {}
                     }
                 }
@@ -289,7 +305,9 @@ pub(super) fn record_parsed_fdinfo(
         let npu_slot = pci_slot.unwrap_or_default();
         let npu_stats = NpuUsageStats::AmdxdnaStats {
             usage_ns: parsed.engine_npu_amdxdna_ns,
-            mem_bytes: parsed.mem_memory.resolve(),
+            mem_bytes: parsed
+                .mem_amdxdna_alloc
+                .unwrap_or_else(|| parsed.mem_memory.resolve()),
         };
         trace!("Successfully got NPU statistics from fdinfo {pid}/{fd_num}");
         stats
@@ -635,6 +653,51 @@ drm-total-gtt:\t256 MiB
         assert_eq!(
             stats.gpu.values().next().unwrap().mem(),
             Some(1024 * 1024 * 1024 + 256 * 1024 * 1024)
+        );
+    }
+
+    fn npu_stats(content: &str) -> NpuUsageStats {
+        let mut stats = DrmUsageStats::default();
+        record_test(1000, 3, content, &mut stats);
+        *stats.npu.values().next().unwrap()
+    }
+
+    #[test]
+    fn parses_amdxdna_busy_time_and_allocations() {
+        let stats = npu_stats(
+            "drm-driver:\tamdxdna_accel_driver\n\
+             drm-pdev:\t0000:c5:00.1\n\
+             drm-engine-amdxdna_accel_driver:\t1075280385 ns\n\
+             amdxdna_accel_driver-heap-alloc:\t524 KiB\n\
+             amdxdna_accel_driver-internal-alloc:\t65540 KiB\n\
+             amdxdna_accel_driver-external-alloc:\t53 MiB\n\
+             drm-total-memory:\t120320 KiB\n\
+             drm-shared-memory:\t0\n",
+        );
+        assert_eq!(
+            stats,
+            NpuUsageStats::AmdxdnaStats {
+                usage_ns: 1_075_280_385,
+                mem_bytes: (65540 << 10) + (53 << 20),
+            }
+        );
+    }
+
+    #[test]
+    fn parses_legacy_amdxdna_busy_time_and_total_memory() {
+        let stats = npu_stats(
+            "drm-driver:\tamdxdna_accel_driver\n\
+             drm-pdev:\t0000:c5:00.1\n\
+             drm-engine-npu-amdxdna:\t5000 ns\n\
+             drm-total-memory:\t64 MiB\n\
+             drm-shared-memory:\t0\n",
+        );
+        assert_eq!(
+            stats,
+            NpuUsageStats::AmdxdnaStats {
+                usage_ns: 5000,
+                mem_bytes: 64 << 20,
+            }
         );
     }
 }
