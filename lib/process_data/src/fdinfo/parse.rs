@@ -102,6 +102,7 @@ struct ParsedDrmFdinfo<'a> {
     engine_render_ns: u64,
     engine_compute_ns: u64,
     engine_csd_ns: u64,
+    engine_panthor_ns: u64,
     engine_enc_ns: u64,
     engine_dec_ns: u64,
     engine_video_ns: u64,
@@ -213,6 +214,7 @@ fn parse_drm_fdinfo(content: &str) -> ParsedDrmFdinfo<'_> {
                         "render" => parsed.engine_render_ns = ns,
                         "compute" => parsed.engine_compute_ns = ns,
                         "csd" => parsed.engine_csd_ns = ns,
+                        "panthor" => parsed.engine_panthor_ns = ns,
                         "enc" => parsed.engine_enc_ns = ns,
                         "dec" => parsed.engine_dec_ns = ns,
                         "video" => parsed.engine_video_ns = ns,
@@ -333,6 +335,10 @@ pub(super) fn record_parsed_fdinfo(
         "v3d" => Some(GpuDriverStats::V3dStats {
             render: EngineNs::new(parsed.engine_render_ns, parsed.cap_render),
             compute: EngineNs::new(parsed.engine_csd_ns, parsed.cap_csd),
+            mem_bytes: parsed.mem_memory.resolve(),
+        }),
+        "panthor" => Some(GpuDriverStats::PanthorStats {
+            gfx: EngineNs::new(parsed.engine_panthor_ns, 1),
             mem_bytes: parsed.mem_memory.resolve(),
         }),
         "xe" => {
@@ -518,6 +524,36 @@ drm-resident-system0:\t4096 KiB
         assert_eq!(vram_bytes, Some(128 * 1024 * 1024));
         assert_eq!(mem_bytes, 128 * 1024 * 1024 + 4096 * 1024);
         assert_eq!(gpu.vram_usage(), 128 * 1024 * 1024);
+    }
+
+    #[test]
+    fn parses_panthor_engine_and_memory_with_rdev_fallback() {
+        let content = "\
+drm-driver:\tpanthor
+drm-client-id:\t7
+drm-engine-panthor:\t250000000 ns
+drm-total-memory:\t64 MiB
+drm-resident-memory:\t32 MiB
+";
+        let mut stats = DrmUsageStats::default();
+        let mut cache = HashMap::from([((DRM_CHAR_MAJOR, 129), GpuIdentifier::Enumerator(1))]);
+        record_parsed_fdinfo(
+            1000,
+            4,
+            Some((DRM_CHAR_MAJOR, 129)),
+            content,
+            &mut cache,
+            &mut stats,
+        );
+
+        let gpu = stats.gpu.get(&GpuIdentifier::Enumerator(1)).unwrap();
+        let GpuDriverStats::PanthorStats { gfx, mem_bytes } =
+            gpu.clients[&GpuClientId::Drm(7)].driver_stats
+        else {
+            panic!();
+        };
+        assert_eq!(gfx, EngineNs::new(250_000_000, 1));
+        assert_eq!(mem_bytes, 32 * 1024 * 1024);
     }
 
     #[test]

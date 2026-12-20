@@ -426,6 +426,13 @@ fn client_fractions(
             ..Default::default()
         },
         (
+            GpuDriverStats::PanthorStats { gfx: new_gfx, .. },
+            GpuDriverStats::PanthorStats { gfx: old_gfx, .. },
+        ) => EngineFractions {
+            render: new_gfx.fraction(*old_gfx, elapsed_ns),
+            ..Default::default()
+        },
+        (
             GpuDriverStats::XeStats {
                 render: new_render,
                 compute: new_compute,
@@ -644,6 +651,10 @@ pub enum GpuDriverStats {
         compute: EngineNs,
         mem_bytes: u64,
     },
+    PanthorStats {
+        gfx: EngineNs,
+        mem_bytes: u64,
+    },
     XeStats {
         render: Option<EngineCycles>,
         compute: Option<EngineCycles>,
@@ -660,6 +671,7 @@ impl GpuDriverStats {
             Self::AmdgpuStats { mem_bytes, .. }
             | Self::NvidiaStats { mem_bytes, .. }
             | Self::V3dStats { mem_bytes, .. }
+            | Self::PanthorStats { mem_bytes, .. }
             | Self::XeStats { mem_bytes, .. }
             | Self::I915Stats { mem_bytes, .. } => Some(*mem_bytes),
         }
@@ -675,7 +687,7 @@ impl GpuDriverStats {
             | Self::I915Stats { vram_bytes, .. }
             | Self::XeStats { vram_bytes, .. } => *vram_bytes,
             Self::NvidiaStats { mem_bytes, .. } => Some(*mem_bytes),
-            Self::V3dStats { .. } => None,
+            Self::V3dStats { .. } | Self::PanthorStats { .. } => None,
         }
     }
 
@@ -792,6 +804,10 @@ impl GpuDriverStats {
                 render.retain_high_water(*old_render);
                 compute.retain_high_water(*old_compute);
             }
+            (
+                Self::PanthorStats { gfx, .. },
+                Self::PanthorStats { gfx: old_gfx, .. },
+            ) => gfx.retain_high_water(*old_gfx),
             (
                 Self::XeStats {
                     render,
@@ -1274,6 +1290,28 @@ mod tests {
             2000,
         );
         assert_fraction(v3d_new.fractions(&v3d_old).gfx, 0.6);
+
+        let panthor_old = samples(
+            &[(
+                1,
+                GpuDriverStats::PanthorStats {
+                    gfx: EngineNs::new(100_000_000, 1),
+                    mem_bytes: 4096,
+                },
+            )],
+            1000,
+        );
+        let panthor_new = samples(
+            &[(
+                1,
+                GpuDriverStats::PanthorStats {
+                    gfx: EngineNs::new(700_000_000, 1),
+                    mem_bytes: 8192,
+                },
+            )],
+            2000,
+        );
+        assert_fraction(panthor_new.fractions(&panthor_old).gfx, 0.6);
     }
 
     #[test]
