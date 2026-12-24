@@ -31,6 +31,7 @@ pub struct NpuData {
     pub pci_slot: PciSlot,
 
     pub usage_fraction: Option<f64>,
+    pub commands_per_second: Option<f64>,
 
     pub total_memory: Option<u64>,
     pub used_memory: Option<u64>,
@@ -78,6 +79,10 @@ impl NpuData {
         let npu_data = Self {
             pci_slot,
             usage_fraction,
+            commands_per_second: match npu {
+                Npu::Amd(amd) => amd.command_rate(),
+                _ => None,
+            },
             total_memory,
             used_memory,
             clock_speed,

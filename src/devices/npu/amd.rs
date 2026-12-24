@@ -1,3 +1,4 @@
+mod activity;
 use anyhow::{Context, Result, bail};
 use process_data::pci_slot::PciSlot;
 
@@ -100,6 +101,7 @@ impl Default for AmdxdnaDrmQuerySensor {
 #[derive(Debug, Clone, Default)]
 
 pub struct AmdNpu {
+    tracker: std::sync::Arc<std::sync::Mutex<activity::Tracker>>,
     pub device: Option<&'static Device>,
     pub pci_slot: PciSlot,
     pub driver: String,
@@ -108,7 +110,7 @@ pub struct AmdNpu {
 }
 
 impl AmdNpu {
-    pub const fn new(
+    pub fn new(
         device: Option<&'static Device>,
         pci_slot: PciSlot,
         driver: String,
@@ -116,12 +118,21 @@ impl AmdNpu {
         first_hwmon_path: Option<PathBuf>,
     ) -> Self {
         Self {
+            tracker: Default::default(),
             device,
             pci_slot,
             driver,
             sysfs_path,
             first_hwmon_path,
         }
+    }
+
+    pub(super) fn command_rate(&self) -> Option<f64> {
+        if self.driver != "amdxdna" {
+            return None;
+        }
+        let path = Path::new("/dev/accel").join(self.sysfs_path.file_name()?);
+        self.tracker.lock().ok()?.read(&path).ok().flatten()
     }
 
     fn query_clock_metadata(&self) -> Result<(u64, u64)> {

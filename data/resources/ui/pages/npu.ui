@@ -24,6 +24,11 @@
                       <object class="ResGraphBox" id="npu_usage"/>
                     </child>
                     <child>
+                      <object class="ResGraphBox" id="commands">
+                        <property name="visible">false</property>
+                      </object>
+                    </child>
+                    <child>
                       <object class="ResGraphBox" id="memory_usage"/>
                     </child>
                     <child>

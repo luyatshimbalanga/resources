@@ -42,6 +42,7 @@ src/ui/pages/gpu.rs
 src/ui/pages/memory.rs
 src/ui/pages/mod.rs
 src/ui/pages/network.rs
+src/ui/pages/npu.rs
 src/ui/pages/processes/mod.rs
 src/ui/pages/processes/process_entry.rs
 src/ui/window.rs

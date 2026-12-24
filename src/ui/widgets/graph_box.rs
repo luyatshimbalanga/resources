@@ -144,7 +144,7 @@ impl ResGraphBox {
         }
     }
 
-    fn add_unclamped_point<F: Fn(f64) -> String>(
+    pub(crate) fn add_unclamped_point<F: Fn(f64) -> String>(
         &self,
         value: Option<f64>,
         stringify_fn: F,

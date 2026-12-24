@@ -35,6 +35,8 @@ mod imp {
         #[template_child]
         pub npu_usage: TemplateChild<ResGraphBox>,
         #[template_child]
+        pub commands: TemplateChild<ResGraphBox>,
+        #[template_child]
         pub memory_usage: TemplateChild<ResGraphBox>,
         #[template_child]
         pub temperature: TemplateChild<ResGraphBox>,
@@ -99,6 +101,7 @@ mod imp {
         fn default() -> Self {
             Self {
                 npu_usage: Default::default(),
+                commands: Default::default(),
                 memory_usage: Default::default(),
                 temperature: Default::default(),
                 power_usage: Default::default(),
@@ -214,6 +217,12 @@ impl ResNPU {
             Self::MAIN_GRAPH_COLOR[2],
         );
 
+        imp.commands.set_title_label(&i18n("NPU Activity"));
+        imp.commands.set_tooltip(Some(&i18n(
+            "Completed commands per second across hardware contexts.",
+        )));
+        imp.commands.graph().set_graph_color(0x14, 0xa0, 0x85);
+
         imp.memory_usage.set_title_label(&i18n("Memory Usage"));
         imp.memory_usage.graph().set_graph_color(0x9e, 0x1c, 0xcc);
 
@@ -247,6 +256,7 @@ impl ResNPU {
         let NpuData {
             pci_slot: _,
             usage_fraction,
+            commands_per_second,
             total_memory,
             used_memory,
             clock_speed,
@@ -261,6 +271,13 @@ impl ResNPU {
         } = npu_data;
 
         imp.npu_usage.add_fraction_point(*usage_fraction);
+        imp.commands.set_visible(commands_per_second.is_some());
+        let rate_label = imp.commands.add_unclamped_point(*commands_per_second, |v| {
+            crate::utils::i18n::i18n_f("{} cmd/s", &[&format!("{v:.1}")])
+        });
+        if commands_per_second.is_some() {
+            trace!("XDNA activity: {rate_label}");
+        }
 
         imp.memory_usage
             .add_storage_point(*used_memory, *total_memory);
@@ -297,11 +314,11 @@ impl ResNPU {
 
         set_subtitle_converted_maybe(link.as_ref(), Link::to_string, &imp.link);
 
-        self.set_tab_usage_labels(gpu_npu_usage_string(
-            *usage_fraction,
-            *used_memory,
-            *total_memory,
-            *temperature,
-        ));
+        let mut labels =
+            gpu_npu_usage_string(*usage_fraction, *used_memory, *total_memory, *temperature);
+        if usage_fraction.is_none() && commands_per_second.is_some() {
+            labels.add_with_icon("npu-symbolic", i18n("NPU Activity"), rate_label);
+        }
+        self.set_tab_usage_labels(labels);
     }
 }
