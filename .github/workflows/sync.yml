@@ -1,0 +1,24 @@
+name: Sync GNOME Resources
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: write
+concurrency: sync-gnome
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Update upstream branches and tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --bare mirror.git
+          cd mirror.git
+          git fetch --no-tags https://gitlab.gnome.org/GNOME/Incubator/resources.git 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*' '^refs/heads/mirror-sync' '^refs/heads/fedora'
+          git rev-parse --verify refs/heads/main
+          gh auth setup-git
+          git push --atomic "https://github.com/$GITHUB_REPOSITORY.git" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
