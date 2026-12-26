@@ -3,7 +3,7 @@
 
 Name:           resources
 Version:        51.0
-Release:        2.copr1%{?dist}
+Release:        2.copr2%{?dist}
 Summary:        Monitor system resources and processes
 License:        GPL-3.0-or-later
 URL:            https://gitlab.gnome.org/GNOME/Incubator/resources
@@ -44,10 +44,10 @@ sed -i 's/^strip = true$/strip = false/' Cargo.toml lib/process_data/Cargo.toml
 %cargo_prep
 
 %generate_buildrequires
-%cargo_generate_buildrequires
+%cargo_generate_buildrequires -t
 (
     cd lib/process_data
-    %cargo_generate_buildrequires
+    %cargo_generate_buildrequires -t
 )
 
 %build
@@ -85,5 +85,8 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 %{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
+* Sat Dec 26 2026 COPR packaging - 51.0-2.copr2
+- Resolve development dependencies for offline Cargo builds
+
 * Sat Dec 26 2026 COPR packaging - 51.0-2.copr1
 - Use mirrored releases and RPM-packaged Rust crates for offline builds
